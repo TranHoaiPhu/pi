@@ -261,18 +261,23 @@ export class CacheWarmer {
 				.streamSimple(run.model, run.context, getCacheWarmingRequestOptions(run.options, run.controller.signal))
 				.result();
 			if (!this.validateRun(run)) return;
-			if (message.stopReason !== "error" && message.stopReason !== "aborted") {
-				const entry = this.sessionManager.appendUsage(
-					"cache_warm",
-					message.provider,
-					message.responseModel ?? message.model,
-					message.usage,
-					extensionOverride ? "extension override" : undefined,
-				);
-				this.onWarmed?.(entry);
+			if (message.stopReason === "error" || message.stopReason === "aborted") {
+				// A failed refresh did not extend the TTL; waiting another delayMs would hit an expired cache.
+				this.stop("cache refresh failed");
+				return;
 			}
+			const entry = this.sessionManager.appendUsage(
+				"cache_warm",
+				message.provider,
+				message.responseModel ?? message.model,
+				message.usage,
+				extensionOverride ? "extension override" : undefined,
+			);
+			this.onWarmed?.(entry);
 		} catch {
 			// Cache warming is best-effort and must not affect the active agent run.
+			if (this.run === run) this.stop("cache refresh failed");
+			return;
 		}
 		if (this.run === run) this.schedule(run);
 	}

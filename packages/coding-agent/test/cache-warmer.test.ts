@@ -311,7 +311,21 @@ describe("cache warming", () => {
 		failed.warmer.start(request(), current);
 		await vi.advanceTimersByTimeAsync(270_000);
 		expect(failed.appendUsage).not.toHaveBeenCalled();
-		failed.warmer.cancel();
+		expect(failed.warmer.status).toMatchObject({ state: "inactive", reason: "cache refresh failed" });
+		await vi.advanceTimersByTimeAsync(270_000);
+		expect(failed.calls).toHaveLength(1);
+
+		const thrown = fakeRuntime({
+			result: async () => {
+				throw new Error("network error");
+			},
+		});
+		thrown.warmer.start(request(), current);
+		await vi.advanceTimersByTimeAsync(270_000);
+		expect(thrown.appendUsage).not.toHaveBeenCalled();
+		expect(thrown.warmer.status).toMatchObject({ state: "inactive", reason: "cache refresh failed" });
+		await vi.advanceTimersByTimeAsync(270_000);
+		expect(thrown.calls).toHaveLength(1);
 	});
 
 	it("formats status and usage entries", () => {
