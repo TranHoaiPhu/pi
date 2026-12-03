@@ -47,6 +47,10 @@ interface PreviousRequest {
 	reportedCache: boolean;
 }
 
+function messageModelKey(message: AssistantMessage): string {
+	return `${message.provider}/${message.responseModel ?? message.model}`;
+}
+
 /**
  * Compute the cache miss for one assistant message relative to the previous
  * request. Returns undefined when nothing is counted: first turn, after a
@@ -76,16 +80,17 @@ function detectMiss(
 	// from this message's own cost breakdown.
 	const paidTokens = usage.input + usage.cacheWrite;
 	const paidPerToken = paidTokens > 0 ? (usage.cost.input + usage.cost.cacheWrite) / paidTokens : 0;
+	const catalogModel =
+		(message.responseModel ? models.getModel(message.provider, message.responseModel) : undefined) ??
+		models.getModel(message.provider, message.model);
 	const readPerToken =
-		usage.cacheRead > 0
-			? usage.cost.cacheRead / usage.cacheRead
-			: (models.getModel(message.provider, message.model)?.cost.cacheRead ?? 0) / 1_000_000;
+		usage.cacheRead > 0 ? usage.cost.cacheRead / usage.cacheRead : (catalogModel?.cost.cacheRead ?? 0) / 1_000_000;
 
 	return {
 		missedTokens,
 		missedCost: missedTokens * Math.max(0, paidPerToken - readPerToken),
 		idleMs: Math.max(0, message.timestamp - prev.timestamp),
-		modelChanged: `${message.provider}/${message.model}` !== prev.modelKey,
+		modelChanged: messageModelKey(message) !== prev.modelKey,
 	};
 }
 
@@ -95,7 +100,7 @@ function asPreviousRequest(message: AssistantMessage, reportedCache: boolean): P
 	if (promptTokens <= 0) return undefined;
 	return {
 		promptTokens,
-		modelKey: `${message.provider}/${message.model}`,
+		modelKey: messageModelKey(message),
 		timestamp: message.timestamp,
 		reportedCache: reportedCache || usage.cacheRead + usage.cacheWrite > 0,
 	};

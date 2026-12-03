@@ -21,6 +21,7 @@ function assistant(options: {
 	cacheWrite?: number;
 	cost?: Partial<typeof zeroCost>;
 	model?: string;
+	responseModel?: string;
 	timestamp?: number;
 }): AssistantMessage {
 	return {
@@ -29,6 +30,7 @@ function assistant(options: {
 		api: "anthropic-messages",
 		provider: "test",
 		model: options.model ?? "test-model",
+		...(options.responseModel ? { responseModel: options.responseModel } : {}),
 		usage: {
 			input: options.input ?? 0,
 			output: 10,
@@ -46,7 +48,7 @@ function entry(message: AssistantMessage): SessionEntry {
 	return { type: "message", id: "x", parentId: null, timestamp: "", message } as SessionEntry;
 }
 
-function usageEntry(kind: string, timestamp: number): SessionEntry {
+function usageEntry(kind: string, timestamp: number, model = "test-model"): SessionEntry {
 	return {
 		type: "usage",
 		id: `usage-${kind}`,
@@ -54,7 +56,7 @@ function usageEntry(kind: string, timestamp: number): SessionEntry {
 		timestamp: new Date(timestamp).toISOString(),
 		kind,
 		provider: "test",
-		model: "test-model",
+		model,
 		usage: {
 			input: 0,
 			output: 0,
@@ -173,5 +175,37 @@ describe("detectCacheMiss", () => {
 
 	it("returns undefined for the first turn of a session", () => {
 		expect(detectCacheMiss([], turn1, models)).toBeUndefined();
+	});
+
+	it("compares responseModel consistently with cache_warm entries and server fallbacks", () => {
+		const aliased = assistant({
+			cacheWrite: 110_000,
+			cost: { cacheWrite: 0.4125 },
+			model: "claude-sonnet-4-5",
+			responseModel: "claude-sonnet-4-5-20250929",
+			timestamp: 600_000,
+		});
+		const afterWarm = detectCacheMiss(
+			[entry(turn1), usageEntry("cache_warm", 500_000, "claude-sonnet-4-5-20250929")],
+			aliased,
+			models,
+		);
+		expect(afterWarm?.modelChanged).toBe(false);
+
+		const primaryTurn = assistant({
+			cacheWrite: 100_000,
+			cost: { cacheWrite: 0.375 },
+			model: "claude-fable-5",
+			timestamp: 0,
+		});
+		const fallbackTurn = assistant({
+			cacheWrite: 110_000,
+			cost: { cacheWrite: 0.4125 },
+			model: "claude-fable-5",
+			responseModel: "claude-opus-5",
+			timestamp: 60_000,
+		});
+		const fallbackMiss = detectCacheMiss([entry(primaryTurn)], fallbackTurn, models);
+		expect(fallbackMiss?.modelChanged).toBe(true);
 	});
 });
