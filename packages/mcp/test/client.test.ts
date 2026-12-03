@@ -865,4 +865,13 @@ describe("McpClient subscriptions (2026-07-28)", () => {
 		);
 		await client.close();
 	});
+
+	it("rejects immediately without sending subscriptions/listen when signal is already aborted", async () => {
+		const { client, listens } = await listening();
+		await expect(client.listen({ toolsListChanged: true }, { signal: AbortSignal.abort() })).rejects.toThrow(
+			McpAbortError,
+		);
+		expect(listens).toHaveLength(0);
+		await client.close();
+	});
 });
