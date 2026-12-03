@@ -98,7 +98,10 @@ export function normalizeForFuzzyMatch(text: string): string {
 }
 
 function splitLinesWithEndings(content: string): string[] {
-	return content.match(/[^\n]*\n|[^\n]+/g) ?? [];
+	// Keep the trailing empty segment after a final newline so line counts stay
+	// identical after trimming a whitespace-only EOF line without a newline.
+	const lines = content.split("\n");
+	return lines.map((line, index) => (index < lines.length - 1 ? `${line}\n` : line));
 }
 
 interface LineSpan {
@@ -263,6 +266,15 @@ export function fuzzyFindText(content: string, oldText: string): FuzzyMatchResul
 	// Try fuzzy match - work entirely in normalized space
 	const fuzzyContent = normalizeForFuzzyMatch(content);
 	const fuzzyOldText = normalizeForFuzzyMatch(oldText);
+	if (fuzzyOldText.length === 0) {
+		return {
+			found: false,
+			index: -1,
+			matchLength: 0,
+			usedFuzzyMatch: false,
+			contentForReplacement: content,
+		};
+	}
 	const fuzzyIndex = fuzzyContent.indexOf(fuzzyOldText);
 
 	if (fuzzyIndex === -1) {
@@ -288,8 +300,11 @@ export function fuzzyFindText(content: string, oldText: string): FuzzyMatchResul
 }
 
 function countOccurrences(content: string, oldText: string): number {
-	const fuzzyContent = normalizeForFuzzyMatch(content);
 	const fuzzyOldText = normalizeForFuzzyMatch(oldText);
+	if (fuzzyOldText.length === 0) {
+		return content.split(oldText).length - 1;
+	}
+	const fuzzyContent = normalizeForFuzzyMatch(content);
 	return fuzzyContent.split(fuzzyOldText).length - 1;
 }
 

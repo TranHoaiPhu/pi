@@ -1775,6 +1775,43 @@ describe("edit tool fuzzy matching", () => {
 		expect(readFileSync(testFile, "utf-8")).toBe(expectedContent);
 		expect(applyPatch(originalContent, result.details?.patch ?? "")).toBe(expectedContent);
 	});
+
+	it("should handle fuzzy match when file ends with a whitespace-only line without trailing newline", async () => {
+		const testFile = join(testDir, "eof-whitespace.txt");
+		writeFileSync(testFile, "foo   \n   ");
+
+		await editTool.execute("test-fuzzy-eof-ws", {
+			path: testFile,
+			edits: [{ oldText: "foo\n", newText: "bar\n" }],
+		});
+
+		expect(readFileSync(testFile, "utf-8")).toBe("bar\n   ");
+	});
+
+	it("should allow unique exact replacement of single-line whitespace-only oldText", async () => {
+		const testFile = join(testDir, "single-tab.txt");
+		writeFileSync(testFile, "a\tb\nc\nd\n");
+
+		await editTool.execute("test-exact-tab", {
+			path: testFile,
+			edits: [{ oldText: "\t", newText: "  " }],
+		});
+
+		expect(readFileSync(testFile, "utf-8")).toBe("a  b\nc\nd\n");
+	});
+
+	it("should not fuzzy-match missing whitespace-only oldText", async () => {
+		const testFile = join(testDir, "single-char.txt");
+		writeFileSync(testFile, "x");
+
+		await expect(
+			editTool.execute("test-missing-ws", {
+				path: testFile,
+				edits: [{ oldText: "   ", newText: "BAD" }],
+			}),
+		).rejects.toThrow(/Could not find/);
+		expect(readFileSync(testFile, "utf-8")).toBe("x");
+	});
 });
 
 describe("edit tool CRLF handling", () => {
